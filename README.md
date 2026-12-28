@@ -1,0 +1,104 @@
+# Dev Loop
+
+Test your 3DS homebrew on the real console without touching it. Dev Loop sends a build over Wi-Fi, starts it, waits for it to finish and brings back its log.
+
+It has two parts: a receiver that runs on the 3DS, and `devloop.py` on your computer. The script needs Python 3.8 or newer and nothing else.
+
+```console
+$ ./devloop.py play build/game-test.3dsx /3ds/game-test.3dsx \
+      --put script.txt=/3ds/game/test.txt --get /3ds/game/log.txt=log.txt
+sent /3ds/game-test.3dsx: 3284144 bytes, 903 KB/s
+sent /3ds/game/test.txt: 241 bytes, 1 KB/s
+started /3ds/game-test.3dsx
+back after 97 s
+fetched log.txt
+```
+
+It suits anything that can test itself: play a scripted input, measure frame times, write a log, exit. A script or a coding agent can then change the code and go again.
+
+If you only want to send a `.3dsx` and start it, devkitPro's `3dslink` already does that. Dev Loop adds the way back: files in both directions, knowing when the program has ended, and being ready for the next build.
+
+## Set up
+
+You need a 3DS with [Luma3DS](https://github.com/LumaTeam/Luma3DS) and the Homebrew Launcher, on the same network as your computer.
+
+1. Download `devloop.3dsx` and `devloop.py` from the [releases](https://github.com/KClough/devloop-3ds/releases).
+2. Copy `devloop.3dsx` to `/3ds/` on the SD card. It has to be exactly `/3ds/devloop.3dsx`, because that's what test builds return to.
+3. Start Dev Loop from the Homebrew Launcher. On the first start it makes a pairing code and shows it with the console's address.
+4. On your computer: `./devloop.py pair <address> <code>`
+
+On Windows, type `python devloop.py` instead of `./devloop.py`. To check the whole loop, get `loopcheck.3dsx` from the same release and run:
+
+```bash
+./devloop.py play loopcheck.3dsx /3ds/loopcheck.3dsx --get /3ds/loopcheck.txt=loopcheck.txt
+```
+
+## Prepare a test build
+
+Include [`devloop_return.h`](devloop_return.h) and call `devloop_return()` once at the start of `main`. When the program exits, the 3DS goes back to Dev Loop instead of the Homebrew Launcher.
+
+```c
+#ifdef DEVLOOP
+#include "devloop_return.h"
+#endif
+
+int main(void) {
+#ifdef DEVLOOP
+    devloop_return();
+#endif
+```
+
+The build also has to:
+
+- **exit by itself.** If it freezes or crashes, `play` gives up after `--wait` seconds and you restart Dev Loop by hand.
+- **keep its log in memory** and write it at the end. Writing to the SD card while you measure changes the result.
+- **write a fresh log each time**, or you may fetch the one from an earlier run.
+
+Leave the call out of the builds you release. [`examples/loopcheck.c`](examples/loopcheck.c) is a complete example.
+
+## Commands
+
+| | |
+|---|---|
+| `ping` | Is the receiver there? |
+| `put <file> <card path>` | Send a file |
+| `get <card path> <file>` | Fetch a file |
+| `rm <card path>` | Delete a file from the card, for good |
+| `run <card path>` | Start a `.3dsx` |
+| `play <build> <card path> [--put file=card] [--get card=file] [--wait seconds]` | The whole loop. The `--put` files are removed afterwards, so a test script can't run in your normal game. It exits with 1 if anything failed or a `--get` file is missing. |
+| `allow <first> <last>` | Which titles `install` may add or replace |
+| `install <build.cia>` | Copy a CIA to `/cias/` and install it, without FBI |
+
+### Installing CIAs
+
+`install` replaces the installed version of a title without asking on the console. So it only accepts applications whose unique ID is in a range you set, and none until you do. The unique ID is the `UniqueId` in your `.rsf` file:
+
+```bash
+./devloop.py allow F7E00 F7EFF
+```
+
+Choose a range that only your own programs use: anything installed inside it can be replaced. You start an installed title from the HOME Menu yourself. `run` and `play` are for `.3dsx` files.
+
+## Security
+
+Use it on a network you trust, and close it when you're done.
+
+- Every request needs the pairing code, but nothing is encrypted. Someone who can listen in on your network could read the code.
+- The receiver only touches `/3ds/` and `/cias/`. Whoever has the code can still start any program in `/3ds/`, and homebrew can do anything to the console.
+- To get a new code, delete `/3ds/devloop.key`, start Dev Loop and pair again. Y shows the current one.
+
+## Build
+
+GitHub Actions builds every push, and a `v*` tag publishes a release. To build it yourself with devkitPro's `3ds-dev`, run `make`. Without devkitPro:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src devkitpro/devkitarm:20260610 make
+```
+
+`python3 -m unittest discover tests` tests `devloop.py` against a simulated receiver. An emulator can test pairing and file transfers, but not `run` or `play`: Azahar has no homebrew loader.
+
+The network protocol is in [PROTOCOL.md](PROTOCOL.md), if you'd rather write your own client.
+
+## License
+
+[MIT](LICENSE)

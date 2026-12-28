@@ -1,0 +1,66 @@
+name: Build
+# Tests devloop.py and builds the 3DS programs. A tag v* also publishes them as a release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: python -m unittest discover tests
+
+  build:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitarm:20260610
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: make
+      - name: Collect
+        run: |
+          mkdir out
+          cp build/devloop.3dsx build/loopcheck.3dsx devloop.py devloop_return.h out/
+          cd out && sha256sum * | tee /tmp/sums && mv /tmp/sums SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: devloop-3ds
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: devloop-3ds
+          path: files
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd files && sha256sum -c SHA256SUMS.txt)
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --prerelease --title "Dev Loop $TAG" --notes-file RELEASE.md
