@@ -79,6 +79,16 @@ Leave the call out of the builds you release. [`examples/loopcheck.c`](examples/
 
 Choose a range that only your own programs use: anything installed inside it can be replaced. You start an installed title from the HOME Menu yourself. `run` and `play` are for `.3dsx` files.
 
+## For coding agents
+
+[`skills/devloop-3ds`](skills/devloop-3ds/SKILL.md) is a skill for Claude Code. It covers how to make a build that tests itself, get results you can trust, and look after someone else's console. To install it for all your projects:
+
+```bash
+mkdir -p ~/.claude/skills && cp -R skills/devloop-3ds ~/.claude/skills/
+```
+
+It's plain Markdown, so other agents can read it too.
+
 ## Security
 
 Use it on a network you trust, and close it when you're done.

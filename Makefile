@@ -6,13 +6,15 @@ CC     := $(DEVKITARM)/bin/arm-none-eabi-gcc
 CTRU   := $(DEVKITPRO)/libctru
 TOOLS  := $(DEVKITPRO)/tools/bin
 CFLAGS := -O2 -g -Wall -Wextra -Werror -Wno-format -Wno-unused-parameter -mword-relocations -ffunction-sections \
-          -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -D__3DS__ -I$(CTRU)/include
+          -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -D__3DS__ -I. -I$(CTRU)/include
 LDFLAGS := -specs=3dsx.specs -Wl,--gc-sections -L$(CTRU)/lib -lctru -lm
 
-all: build/devloop.3dsx build/loopcheck.3dsx
+# The skill's template is only built to see that it still compiles
+all: build/devloop.3dsx build/loopcheck.3dsx build/template.elf
 
 build/devloop.elf: source/main.c devloop_return.h
 build/loopcheck.elf: examples/loopcheck.c devloop_return.h
+build/template.elf: skills/devloop-3ds/template.c devloop_return.h
 build/devloop.smdh: ABOUT = "Dev Loop" "Takes test builds over Wi-Fi"
 build/loopcheck.smdh: ABOUT = "Loop check" "Example for Dev Loop"
 
