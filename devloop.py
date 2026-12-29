@@ -26,6 +26,7 @@ import sys
 import time
 
 CONFIG = os.environ.get('DEVLOOP_CONFIG') or os.path.expanduser('~/.config/devloop-3ds')
+FROZE = '/3ds/devloop.froze'  # left by devloop_watchdog.h
 PORT = int(os.environ.get('DEVLOOP_PORT', 5050))
 WHY = {1: 'path not allowed', 2: 'card error', 3: 'no such file', 4: 'the console has no homebrew loader', 5: 'unknown command'}
 STEPS = {1: "the CIA can't be read", 2: 'this is not a good CIA',
@@ -134,13 +135,26 @@ def exists(path):
         return False
 
 
+def frozen():
+    """The note a test build's watchdog left before it restarted the console, or None."""
+    try:
+        return ask('R', FROZE).decode(errors='replace').strip()
+    except Refused as e:
+        if str(e).endswith(WHY[3]):
+            return None
+        raise
+
+
 def play(build, path, puts, gets, wait):
     boot, _ = ping()
+    note = frozen()
+    if note is not None:  # its log is still there; a new run would replace it
+        raise Refused(f'an earlier run froze and restarted the 3DS: {note}. Fetch its log, then: devloop.py rm {FROZE}')
     for _, card in puts:
         if exists(card):
             raise Refused(f'{card} is already on the card; not replacing it')
     put(build, path)
-    done, missing = [], False
+    done, failed = [], False
     try:
         for src, card in puts:
             put(src, card)
@@ -157,21 +171,28 @@ def play(build, path, puts, gets, wait):
                 pass
             if time.time() - t > wait:
                 raise Refused(f'not back after {wait} s: look at the 3DS')
-        print(f'back after {time.time() - t:.0f} s')
+        note = frozen()
+        if note is None:
+            print(f'back after {time.time() - t:.0f} s')
+        else:
+            failed = True
+            print('FROZE, the watchdog restarted the 3DS:', note)
         for card, dst in gets:
             try:
                 write(dst, ask('R', card))
                 print('fetched', dst)
             except Refused as e:
-                missing = True
+                failed = True
                 print('MISSING', e)
+        if note is not None:
+            ask('D', FROZE)
     finally:
         for card in done:
             try:
                 ask('D', card)
             except (OSError, Refused):
                 print('still on the card:', card)
-    return 1 if missing else 0
+    return 1 if failed else 0
 
 
 def two(text):

@@ -18,7 +18,7 @@ class Console(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.files, self.boot, self.ran = {}, 1, []
+        self.files, self.boot, self.ran, self.freeze = {}, 1, [], False
         self.s = socket.create_server(('127.0.0.1', 0))
         self.port = self.s.getsockname()[1]
         self.start()
@@ -49,6 +49,8 @@ class Console(threading.Thread):
                 elif cmd == b'X':
                     self.ran.append((path, dict(self.files)))
                     self.files['/3ds/report.txt'] = b'fine'
+                    if self.freeze:
+                        self.files[devloop.FROZE] = b'mygame: no frame for 60 s\n'
                     self.boot += 1
                 c.sendall(struct.pack('<II', status, len(out)) + out)
 
@@ -90,6 +92,21 @@ class Loop(unittest.TestCase):
         self.pair()
         self.assertEqual(self.play(get='/3ds/none.txt'), 1)
         self.assertNotIn('/3ds/test.txt', self.console.files)
+
+    def test_a_freeze_is_a_failure_with_its_log(self):
+        self.pair()
+        self.console.freeze = True
+        self.assertEqual(self.play(), 1)
+        self.assertEqual(devloop.read(self.path('report.txt')), b'fine')
+        self.assertEqual(self.console.files.keys(), {'/3ds/build.3dsx', '/3ds/report.txt'})
+
+    def test_an_unread_freeze_stops_the_next_run(self):
+        self.pair()
+        self.console.files[devloop.FROZE] = b'mygame: no frame for 60 s\n'
+        with self.assertRaisesRegex(devloop.Refused, 'mygame'):
+            self.play()
+        self.assertEqual(self.console.ran, [])
+        self.assertIn(devloop.FROZE, self.console.files)
 
     def test_play_keeps_a_file_that_was_there(self):
         self.pair()

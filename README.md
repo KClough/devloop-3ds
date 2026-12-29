@@ -50,11 +50,19 @@ int main(void) {
 
 The build also has to:
 
-- **exit by itself.** If it freezes or crashes, `play` gives up after `--wait` seconds and you restart Dev Loop by hand.
+- **exit by itself.** If it freezes or crashes, `play` gives up after `--wait` seconds and you restart Dev Loop by hand. The watchdog below can do the restart.
 - **keep its log in memory** and write it at the end. Writing to the SD card while you measure changes the result.
 - **write a fresh log each time**, or you may fetch the one from an earlier run.
 
 Leave the call out of the builds you release. [`examples/loopcheck.c`](examples/loopcheck.c) is a complete example.
+
+### Restart after a freeze
+
+[`devloop_watchdog.h`](devloop_watchdog.h) restarts the 3DS when a test build stops drawing frames, so you don't have to hold the power button. Call `devloop_watchdog("mygame", 60, save_log)` once at the start of `main` and `devloop_alive()` in every frame. `save_log` is your own function that writes the log, or `NULL`.
+
+- Set the limit, here 60 seconds, well above your longest loading time.
+- Open Dev Loop again after the restart. `play` then fetches the log, says `FROZE` and exits with 1. If it had already given up, the next `play` refuses until you have dealt with the note in `/3ds/devloop.froze`.
+- It can't help when the whole system has locked up. Then you still need the power button.
 
 ## Commands
 

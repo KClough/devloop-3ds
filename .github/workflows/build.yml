@@ -34,7 +34,7 @@ jobs:
       - name: Collect
         run: |
           mkdir out
-          cp build/devloop.3dsx build/loopcheck.3dsx devloop.py devloop_return.h out/
+          cp build/devloop.3dsx build/loopcheck.3dsx devloop.py devloop_return.h devloop_watchdog.h out/
           cd out && sha256sum * | tee /tmp/sums && mv /tmp/sums SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
