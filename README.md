@@ -113,7 +113,7 @@ Use it on a network you trust, and close it when you're done.
 
 ## Build
 
-GitHub Actions builds every push, and a `v*` tag publishes a release. To build it yourself with devkitPro's `3ds-dev`, run `make`. Without devkitPro:
+GitHub Actions builds every push. A push to `main` that changes a released file also publishes a release, with the last number of the version one higher. For a bigger step, push the tag yourself *before* you push `main`, for example `v0.2.0`. To build it yourself with devkitPro's `3ds-dev`, run `make`. Without devkitPro:
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src devkitpro/devkitarm:20260610 make

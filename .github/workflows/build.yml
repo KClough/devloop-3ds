@@ -1,5 +1,6 @@
 name: Build
-# Tests devloop.py and builds the 3DS programs. A tag v* also publishes them as a release.
+# Tests devloop.py and builds the 3DS programs. A push to main also publishes them as the next
+# release (0.1.0 -> 0.1.1) if a released file has changed. For any other version number, push a v* tag.
 on:
   push:
     branches: [main]
@@ -43,15 +44,17 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: [test, build]
     runs-on: ubuntu-latest
+    concurrency: release-${{ github.ref }} # one at a time, so two pushes can't pick the same number
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # with all tags
       - uses: actions/download-artifact@v8
         with:
           name: devloop-3ds
@@ -59,8 +62,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           (cd files && sha256sum -c SHA256SUMS.txt)
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --prerelease --title "Dev Loop $TAG" --notes-file RELEASE.md
+          git fetch --quiet origin main:refs/remotes/origin/main
+          tag=$(.github/next-release.sh /tmp/notes.md)
+          if [ -z "$tag" ]; then exit 0; fi
+          gh release create "$tag" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Dev Loop $tag" --notes-file /tmp/notes.md

@@ -3,6 +3,7 @@ Send builds to a 3DS over Wi-Fi, run them and get their logs back. Setup is in t
 - `devloop.3dsx`: the receiver, goes to `/3ds/` on the SD card
 - `devloop.py`: the script for your computer
 - `devloop_return.h`: for your test builds
+- `devloop_watchdog.h`: for your test builds, restarts the 3DS after a freeze or a crash
 - `loopcheck.3dsx`: a small program to check that the loop works
 - `crashtest.3dsx`: crashes on purpose, to check `devloop_watchdog.h`. The 3DS then restarts by itself
 
