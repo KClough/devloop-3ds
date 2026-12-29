@@ -68,7 +68,7 @@ Leave the call out of the builds you release. [`examples/loopcheck.c`](examples/
 - While the watchdog runs, Luma3DS's own crash screen doesn't appear and it writes no crash dump. You don't have to change any Luma3DS setting. Crashes before the `devloop_watchdog` call still go to Luma3DS.
 - It can't help when the whole system has locked up or the 3DS's kernel has crashed. Then you still need the power button.
 
-[`examples/crashtest.c`](examples/crashtest.c) crashes on purpose, in the ways listed at its top. Handling a real crash has not been tested on a console yet: Azahar never calls crash handlers, so there the example only acts it out.
+[`examples/crashtest.c`](examples/crashtest.c) crashes on purpose, in the ways listed at its top. On a New 3DS, a bad memory read (a data abort) was tested in the main thread and in a second thread: both left the right note and log, and after the second one the console was measured to restart by itself within 5 seconds. The other kinds of crash have only been acted out in Azahar, which never calls crash handlers.
 
 ## Commands
 
