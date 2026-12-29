@@ -9,6 +9,10 @@
 //   lock       the main thread crashes inside malloc's lock, which the save function then waits for
 //   save       the main thread crashes, then the save function does too
 //   late       the main thread freezes, and the second thread crashes while the log is being saved
+//   when       nothing crashes; it only logs when the console was started
+//
+// To see whether the 3DS restarted by itself, run "when" afterwards: "started" there minus "now" in the crash's log is the
+// time from the crash to the restart. A few seconds means nobody did it by hand.
 //
 // Azahar never calls crash handlers, so there the program plays the kernel's part itself, from what libctru and Luma3DS
 // say about it. Only the console shows whether the kernel does the same.
@@ -80,7 +84,9 @@ static void save_log(void) {
     if (!strcmp(mode, "late")) svcSleepThread(1000000000LL); // the worker crashes now
     FILE *f = fopen("sdmc:/3ds/crashtest.txt", "w");
     if (!f) return;
-    fprintf(f, "%scrashes %lu\nthe end\n", text, (unsigned long)devloop_dog_raw.count);
+    const u64 now = osGetTime(), up = svcGetSystemTick() / CPU_TICKS_PER_MSEC; // the ticks count from the console's start
+    fprintf(f, "%snow %.1f s, console started %.1f s\n", text, now / 1000.0, (now - up) / 1000.0);
+    fprintf(f, "crashes %lu\nthe end\n", (unsigned long)devloop_dog_raw.count);
     fclose(f);
 }
 
@@ -98,12 +104,18 @@ int main(void) {
     bool new3ds = false;
     APT_CheckNew3DS(&new3ds);
 
-    const Result rc = devloop_watchdog("crashtest", 4, save_log);
+    const bool only_when = !strcmp(mode, "when");
+    const Result rc = only_when ? 0 : devloop_watchdog("crashtest", 4, save_log);
     snprintf(text, sizeof text,
              "crashtest %s %s\nmode %s, emulator %d, new3ds %d, return %08lx, watchdog %08lx\n"
              "pc should be: read %08lx, undefined %08lx, stack %08lx, jump 00000020\n",
              __DATE__, __TIME__, mode, (int)emulator, new3ds, back, rc, (u32)crash_read, (u32)crash_undefined,
              (u32)crash_stack + 4);
+    if (only_when) {
+        save_log();
+        gfxExit();
+        return 0;
+    }
     printf("%s\nThe 3DS should restart by itself.\n", text);
 
     const bool second = !strcmp(mode, "thread") || !strcmp(mode, "both") || !strcmp(mode, "late");
