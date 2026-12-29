@@ -1,4 +1,6 @@
 """devloop.py against a stand-in for the receiver: python3 -m unittest discover tests"""
+import contextlib
+import io
 import os
 import socket
 import struct
@@ -11,6 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import devloop
 
 KEY = b'abcdefgh2345'
+FREEZE = b'mygame: no frame for 60 s\n'
+CRASH = (b'CRASH mygame: data abort in thread main, pc 00101234, lr 00101200, sp 08001000, address 00000010, '
+         b'status 00000005\n')
 
 
 class Console(threading.Thread):
@@ -18,7 +23,7 @@ class Console(threading.Thread):
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.files, self.boot, self.ran, self.freeze = {}, 1, [], False
+        self.files, self.boot, self.ran, self.note = {}, 1, [], None
         self.s = socket.create_server(('127.0.0.1', 0))
         self.port = self.s.getsockname()[1]
         self.start()
@@ -49,8 +54,8 @@ class Console(threading.Thread):
                 elif cmd == b'X':
                     self.ran.append((path, dict(self.files)))
                     self.files['/3ds/report.txt'] = b'fine'
-                    if self.freeze:
-                        self.files[devloop.FROZE] = b'mygame: no frame for 60 s\n'
+                    if self.note:
+                        self.files[devloop.FROZE] = self.note
                     self.boot += 1
                 c.sendall(struct.pack('<II', status, len(out)) + out)
 
@@ -95,15 +100,37 @@ class Loop(unittest.TestCase):
 
     def test_a_freeze_is_a_failure_with_its_log(self):
         self.pair()
-        self.console.freeze = True
-        self.assertEqual(self.play(), 1)
+        self.console.note = FREEZE
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.play(), 1)
+        self.assertIn('FROZE, the watchdog restarted the 3DS: mygame: no frame for 60 s', out.getvalue())
         self.assertEqual(devloop.read(self.path('report.txt')), b'fine')
         self.assertEqual(self.console.files.keys(), {'/3ds/build.3dsx', '/3ds/report.txt'})
 
     def test_an_unread_freeze_stops_the_next_run(self):
         self.pair()
-        self.console.files[devloop.FROZE] = b'mygame: no frame for 60 s\n'
-        with self.assertRaisesRegex(devloop.Refused, 'mygame'):
+        self.console.files[devloop.FROZE] = FREEZE
+        with self.assertRaisesRegex(devloop.Refused, 'an earlier run froze .* mygame'):
+            self.play()
+        self.assertEqual(self.console.ran, [])
+        self.assertIn(devloop.FROZE, self.console.files)
+
+    def test_a_crash_is_told_apart_from_a_freeze(self):
+        self.pair()
+        self.console.note = CRASH
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.play(), 1)
+        self.assertIn('CRASHED, the watchdog restarted the 3DS: mygame: data abort in thread main, pc 00101234', out.getvalue())
+        self.assertNotIn('FROZE', out.getvalue())
+        self.assertEqual(devloop.read(self.path('report.txt')), b'fine')
+        self.assertEqual(self.console.files.keys(), {'/3ds/build.3dsx', '/3ds/report.txt'})
+
+    def test_an_unread_crash_stops_the_next_run(self):
+        self.pair()
+        self.console.files[devloop.FROZE] = CRASH
+        with self.assertRaisesRegex(devloop.Refused, 'an earlier run crashed .* mygame: data abort'):
             self.play()
         self.assertEqual(self.console.ran, [])
         self.assertIn(devloop.FROZE, self.console.files)

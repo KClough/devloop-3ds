@@ -136,7 +136,7 @@ def exists(path):
 
 
 def frozen():
-    """The note a test build's watchdog left before it restarted the console, or None."""
+    """The note a test build's watchdog left (freeze or crash) before it restarted the console, or None."""
     try:
         return ask('R', FROZE).decode(errors='replace').strip()
     except Refused as e:
@@ -145,11 +145,18 @@ def frozen():
         raise
 
 
+def verdict(note):
+    """What the note says: whether it was a crash or a freeze, and the details."""
+    crash = note.startswith('CRASH ')
+    return ('crashed', note[6:]) if crash else ('froze', note)
+
+
 def play(build, path, puts, gets, wait):
     boot, _ = ping()
     note = frozen()
     if note is not None:  # its log is still there; a new run would replace it
-        raise Refused(f'an earlier run froze and restarted the 3DS: {note}. Fetch its log, then: devloop.py rm {FROZE}')
+        what, details = verdict(note)
+        raise Refused(f'an earlier run {what} and restarted the 3DS: {details}. Fetch its log, then: devloop.py rm {FROZE}')
     for _, card in puts:
         if exists(card):
             raise Refused(f'{card} is already on the card; not replacing it')
@@ -176,7 +183,8 @@ def play(build, path, puts, gets, wait):
             print(f'back after {time.time() - t:.0f} s')
         else:
             failed = True
-            print('FROZE, the watchdog restarted the 3DS:', note)
+            what, details = verdict(note)
+            print(f'{what.upper()}, the watchdog restarted the 3DS:', details)
         for card, dst in gets:
             try:
                 write(dst, ask('R', card))

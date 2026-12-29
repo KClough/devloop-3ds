@@ -20,7 +20,7 @@ Use an emulator to find out whether something works. Use the console for speed, 
 Nobody presses buttons during a run, so the test build does everything itself:
 
 - **Return to Dev Loop.** Copy `devloop_return.h` from the repo and call `devloop_return()` once, at the start of `main`. In a game, put it behind a compile switch such as `DEVLOOP` and leave it out of released builds.
-- **Restart after a freeze.** Copy `devloop_watchdog.h` too, call `devloop_watchdog(name, seconds, save_log)` at the start of `main` and `devloop_alive()` in every frame. Set the limit well above the longest loading time. Test builds only.
+- **Restart after a freeze or a crash.** Copy `devloop_watchdog.h` too, call `devloop_watchdog(name, seconds, save_log)` at the start of `main`, from the main thread, and `devloop_alive()` in every frame. `devloop_thread("name")` at the start of another thread puts its name in the crash note. Set the limit well above the longest loading time. Test builds only. In Azahar it only sees freezes, because Azahar never calls crash handlers.
 - **Same input every time.** Take it from code, or from a script file sent with `--put`.
 - **Exit by itself** after a fixed amount of work. Also stop when `aptMainLoop()` returns false.
 - **Keep the log in memory and write it once, at the end.** Writing to the SD card during a run changes the timings.
@@ -63,7 +63,7 @@ To compare two versions, run both with the same input in the same session, and r
 
 ## When it doesn't come back
 
-`FROZE` in the output of `play` means the build's watchdog restarted the 3DS. That is a failed run: read the log and find the cause; don't just run it again. If `play` refuses because an earlier run froze, fetch that run's log first, then remove `/3ds/devloop.froze`. After a restart somebody has to open Dev Loop, so ask.
+`FROZE` or `CRASHED` in the output of `play` means the build's watchdog restarted the 3DS. That is a failed run: read the log and find the cause; don't just run it again. After `CRASHED`, look up the pc and lr with `arm-none-eabi-addr2line -fe <the same build's .elf> <pc> <lr>`. The log can be missing if the crash happened while a lock was held; then check that what `--get` fetched isn't from an earlier run. If `play` refuses because an earlier run froze or crashed, fetch that run's log first, then remove `/3ds/devloop.froze`. After a restart somebody has to open Dev Loop, so ask.
 
 After `--wait`, `play` stops with "not back". The program froze, crashed or is still running. **You can't fix that from here:** don't keep retrying. Tell the person what you sent and what it was doing, and ask them to look at the screen, restart the 3DS if needed and open Dev Loop again. Find the cause before sending the same build a second time.
 

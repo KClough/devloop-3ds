@@ -56,13 +56,19 @@ The build also has to:
 
 Leave the call out of the builds you release. [`examples/loopcheck.c`](examples/loopcheck.c) is a complete example.
 
-### Restart after a freeze
+### Restart after a freeze or a crash
 
-[`devloop_watchdog.h`](devloop_watchdog.h) restarts the 3DS when a test build stops drawing frames, so you don't have to hold the power button. Call `devloop_watchdog("mygame", 60, save_log)` once at the start of `main` and `devloop_alive()` in every frame. `save_log` is your own function that writes the log, or `NULL`.
+[`devloop_watchdog.h`](devloop_watchdog.h) restarts the 3DS when a test build stops drawing frames or crashes, so you don't have to hold the power button. Call `devloop_watchdog("mygame", 60, save_log)` once at the start of `main`, from the main thread, and `devloop_alive()` in every frame. `save_log` is your own function that writes the log, or `NULL`.
 
 - Set the limit, here 60 seconds, well above your longest loading time.
-- Open Dev Loop again after the restart. `play` then fetches the log, says `FROZE` and exits with 1. If it had already given up, the next `play` refuses until you have dealt with the note in `/3ds/devloop.froze`.
-- It can't help when the whole system has locked up. Then you still need the power button.
+- Open Dev Loop again after the restart. `play` then fetches the log, says `FROZE` or `CRASHED` and exits with 1. If it had already given up, the next `play` refuses until you have dealt with the note in `/3ds/devloop.froze`.
+- A crash note looks like `mygame: data abort in thread main, pc 00101234, lr …, sp …, address 00000010, status …`. `arm-none-eabi-addr2line -fe mygame.elf 00101234` turns the pc into a source line; use the `.elf` of the same build.
+- Crashes are caught in all threads of the program. For a name instead of a number in the note, call `devloop_thread("sound")` at the start of a thread.
+- `save_log` has 5 seconds. If the crash was inside `malloc` or another lock that `save_log` needs, you get the note but no log.
+- While the watchdog runs, Luma3DS's own crash screen doesn't appear and it writes no crash dump. You don't have to change any Luma3DS setting. Crashes before the `devloop_watchdog` call still go to Luma3DS.
+- It can't help when the whole system has locked up or the 3DS's kernel has crashed. Then you still need the power button.
+
+[`examples/crashtest.c`](examples/crashtest.c) crashes on purpose, in the ways listed at its top. Handling a real crash has not been tested on a console yet: Azahar never calls crash handlers, so there the example only acts it out.
 
 ## Commands
 
